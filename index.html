@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AURA | Neural Link</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        body { background: #000; color: #eee; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass-ui { background: rgba(10,10,10,0.6); backdrop-filter: blur(25px); border: 1px solid rgba(255,255,255,0.05); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-msg { animation: fadeIn 0.4s ease forwards; }
+        .logo-glow { filter: drop-shadow(0 0 15px rgba(255,255,255,0.1)); animation: pulse 4s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 0.6; } }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col">
+
+    <header class="h-20 flex items-center justify-center border-b border-white/[0.03] bg-black/50 backdrop-blur-xl z-50">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 border border-white/10 rounded-2xl flex items-center justify-center bg-white/[0.02]">
+                <svg width="24" height="24" viewBox="0 0 100 100" fill="white"><path d="M50 15L20 85H35L50 40L65 85H80L50 15Z"/></svg>
+            </div>
+            <h1 class="font-['Outfit'] font-bold tracking-[0.5em] text-sm">AURA</h1>
+        </div>
+    </header>
+
+    <div id="chat-box" class="flex-1 overflow-y-auto no-scrollbar p-6 space-y-8 pb-32">
+        <div id="hero" class="h-full flex flex-col items-center justify-center opacity-20">
+            <svg width="80" height="80" viewBox="0 0 100 100" fill="white" class="logo-glow"><path d="M50 15L20 85H35L50 40L65 85H80L50 15Z"/></svg>
+            <p class="text-[9px] uppercase tracking-[0.8em] mt-6">Neural Protocol v2.0</p>
+        </div>
+    </div>
+
+    <div class="fixed bottom-0 w-full p-6 bg-gradient-to-t from-black via-black to-transparent">
+        <div class="max-w-4xl mx-auto glass-ui rounded-[2.5rem] p-2 flex items-end gap-2 shadow-2xl">
+            <button onclick="startVoice()" class="p-4 text-zinc-500 hover:text-white transition-all">
+                <i id="mic-icon" data-lucide="mic" class="w-5 h-5"></i>
+            </button>
+            <textarea id="user-input" placeholder="Answering your thoughts..." class="flex-1 bg-transparent border-none py-4 px-2 text-[15px] text-white focus:outline-none resize-none max-h-40 no-scrollbar" rows="1"></textarea>
+            <button onclick="handleSend()" class="w-12 h-12 bg-white text-black rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all">
+                <i data-lucide="arrow-up" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </div>
+
+    <div id="admin-panel" class="fixed inset-0 bg-black/98 backdrop-blur-[40px] z-[100] hidden items-center justify-center p-6">
+        <div class="w-full max-w-lg glass-ui p-10 rounded-[3rem] space-y-8">
+            <div class="text-center">
+                <h2 class="font-['Outfit'] font-bold tracking-[0.3em] text-white uppercase italic">Shadow Admin</h2>
+            </div>
+            <div class="space-y-4">
+                <textarea id="admin-prompt" placeholder="System Prompt (Ex: You are a helpful assistant...)" class="w-full bg-white/[0.03] border border-white/5 p-4 rounded-2xl text-xs text-zinc-300 outline-none h-24 resize-none"></textarea>
+                <input type="password" id="admin-api" placeholder="OpenRouter API Key" class="w-full bg-white/[0.03] border border-white/5 p-4 rounded-2xl text-xs text-white outline-none">
+                <input type="text" id="admin-model" value="google/gemini-2.0-flash-lite:free" class="w-full bg-white/[0.03] border border-white/5 p-4 rounded-2xl text-xs text-zinc-400 outline-none">
+            </div>
+            <button onclick="saveAdmin()" class="w-full bg-white text-black py-5 rounded-2xl font-bold text-[10px] tracking-widest uppercase">Sync Changes</button>
+            <button onclick="closeAdmin()" class="w-full text-zinc-600 text-[10px] uppercase font-bold text-center">Close</button>
+        </div>
+    </div>
+
+    <script>
+        // FIREBASE SETUP
+        const firebaseConfig = {
+            apiKey: "AIzaSyAgKpVLuwHsE4N1qkxxv9QX9njsBW_dsIQ",
+            authDomain: "ultra-necius.firebaseapp.com",
+            databaseURL: "https://ultra-necius-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "ultra-necius",
+            storageBucket: "ultra-necius.firebasestorage.app",
+            messagingSenderId: "276171880913",
+            appId: "1:276171880913:web:d1f9078ed09ad550a388f0"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const SALT = "AURA_ELITE_KHALID_786";
+        let state = { key: '', prompt: '', model: '' };
+        let history = [];
+
+        window.onload = async () => {
+            lucide.createIcons();
+            await firebase.auth().signInAnonymously();
+            db.collection('elite_vault').doc('v1').onSnapshot(doc => {
+                if(doc.exists) {
+                    const d = doc.data();
+                    try {
+                        state.key = CryptoJS.AES.decrypt(d.k, SALT).toString(CryptoJS.enc.Utf8);
+                        state.prompt = CryptoJS.AES.decrypt(d.p, SALT).toString(CryptoJS.enc.Utf8);
+                        state.model = d.m;
+                        document.getElementById('admin-prompt').value = state.prompt;
+                        document.getElementById('admin-api').value = state.key;
+                        document.getElementById('admin-model').value = state.model;
+                    } catch(e) { console.error("Sync Error"); }
+                }
+            });
+        };
+
+        function closeAdmin() { document.getElementById('admin-panel').classList.replace('flex', 'hidden'); }
+
+        async function saveAdmin() {
+            const k = document.getElementById('admin-api').value;
+            const p = document.getElementById('admin-prompt').value;
+            const m = document.getElementById('admin-model').value;
+            const ek = CryptoJS.AES.encrypt(k, SALT).toString();
+            const ep = CryptoJS.AES.encrypt(p, SALT).toString();
+            await db.collection('elite_vault').doc('v1').set({ k: ek, p: ep, m: m });
+            alert("Updated!");
+            closeAdmin();
+        }
+
+        function addMsg(t, s) {
+            document.getElementById('hero').style.display = 'none';
+            const b = document.getElementById('chat-box');
+            const d = document.createElement('div');
+            d.className = `flex w-full animate-msg ${s==='u'?'justify-end':'justify-start'}`;
+            d.innerHTML = s==='u' ? `<div class="p-4 px-7 max-w-[85%] bg-zinc-900 border border-white/5 rounded-[2rem] rounded-br-md text-sm">${t}</div>` : 
+                `<div class="flex gap-4 max-w-[90%]"><div class="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center shrink-0 mt-1"><svg width="16" height="16" viewBox="0 0 100 100" fill="#666"><path d="M50 15L20 85H35L50 40L65 85H80L50 15Z"/></svg></div><div class="pt-2 text-[15px] text-zinc-400 font-light">${t.replace(/\n/g,'<br>')}</div></div>`;
+            b.appendChild(d);
+            b.scrollTo({top: b.scrollHeight, behavior: 'smooth'});
+        }
+
+        async function handleSend() {
+            const i = document.getElementById('user-input');
+            const v = i.value.trim();
+            if(!v) return;
+            if(v === '748851') { i.value=''; document.getElementById('admin-panel').classList.replace('hidden', 'flex'); return; }
+            
+            addMsg(v, 'u');
+            i.value = '';
+            i.style.height = 'auto';
+
+            const l = document.createElement('div');
+            l.id = 'think'; l.className = 'px-16 text-[10px] uppercase tracking-widest opacity-30 animate-pulse';
+            l.innerText = 'Thinking...';
+            document.getElementById('chat-box').appendChild(l);
+
+            try {
+                const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${state.key}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({ model: state.model, messages: [{role: "system", content: state.prompt}, ...history, {role: "user", content: v}] })
+                });
+                const data = await r.json();
+                document.getElementById('think').remove();
+                const reply = data.choices[0].message.content;
+                addMsg(reply, 'a');
+                history.push({role:"user", content:v}, {role:"assistant", content:reply});
+            } catch(e) { document.getElementById('think').remove(); addMsg("Connection Error", 'a'); }
+        }
+
+        function startVoice() {
+            const S = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if(!S) return;
+            const r = new S(); r.lang = 'hi-IN';
+            r.onstart = () => document.getElementById('mic-icon').classList.add('text-red-500');
+            r.onresult = (e) => { document.getElementById('user-input').value = e.results[0][0].transcript; };
+            r.onend = () => document.getElementById('mic-icon').classList.remove('text-red-500');
+            r.start();
+        }
+
+        document.getElementById('user-input').addEventListener('input', function(){ this.style.height='auto'; this.style.height=this.scrollHeight+'px'; });
+    </script>
+</body>
+</html>
+
